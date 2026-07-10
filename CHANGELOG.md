@@ -1,5 +1,9 @@
 # Release History: opentelemetry-auto-instrumentation
 
+## Unreleased
+
+- feat: install instrumentation lazily via a `TracePoint(:end)` as libraries load, replacing the `Bundler::Runtime#require` patch. Libraries loaded after startup are now instrumented and Bundler is no longer required. Removes the `OTEL_RUBY_REQUIRE_BUNDLER` environment variable.
+
 ## v0.1.1 / 2026-12-01
 
 - chore: use sdk version as the instrumentation-ruby image version (#147)
