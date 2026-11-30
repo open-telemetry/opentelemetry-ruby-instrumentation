@@ -12,7 +12,7 @@
 # - google-protobuf has a native extension that is linked against the C library. The glibc build goes in
 #   `/autoinstrumentation/gems` and the musl (Alpine) build goes in `/autoinstrumentation/musl/gems`.
 #   autoinstrumentation.rb loads the one that matches the application's C library.
-FROM ruby:3.3-slim@sha256:bd9d41c0a4be443c6f750b5af47080e5dbea9cfaf2eb135d86b8d021ab04babf AS build
+FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c AS build
 
 # Install packages
 RUN apt-get update && \
