@@ -29,6 +29,9 @@ jobs:
         with:
           ruby-version: "4.0.10"
 
+      - name: Install dependencies
+        run: bundle install
+
       - name: Determine version
         id: version
         run: |
