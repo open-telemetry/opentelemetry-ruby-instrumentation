@@ -54,6 +54,13 @@ require 'net/http'
 #   is defined, mirroring a library read mid-require. Returns installed? before and
 #   after defining the sentinel, plus whether the TracePoint stayed enabled, so the
 #   test can assert a raise is treated as "retry later" rather than a permanent verdict.
+#
+# Branch 7 – Concurrent sweep while a require is held (concurrent_require: true opt)
+#   Thread A's sweep installs a fake instrumentation whose install block requires a file
+#   that thread B is part-way through loading; B then defines a class, firing its own
+#   sweep. Returns whether both threads finished and whether the instrumentation
+#   installed, so the test can assert a sweep never waits on another in-flight sweep.
+#   With enabled_names:, restarts the installer with that allowlist first.
 def run_in_subprocess(env_vars = {}, opts = {})
   skip 'fork is not available on this platform' unless Process.respond_to?(:fork)
 
@@ -191,6 +198,45 @@ def run_in_subprocess(env_vars = {}, opts = {})
         result[:trace_point_enabled] = trace_point ? trace_point.enabled? : false
         eval 'class OTelHalfLoadedSentinel; end', TOPLEVEL_BINDING, __FILE__, __LINE__
         result[:installed_after] = OTelHalfLoadedInstrumentation.instance.installed?
+      # Branch 7: Concurrent sweep while another thread holds a require
+      elsif opts[:concurrent_require]
+        require 'tmpdir'
+        sync = Struct.new(:b_loading, :a_installing, :armed).new(Queue.new, Queue.new, false)
+        Object.const_set(:OTelConcurrentSync, sync)
+        lib_dir = Dir.mktmpdir
+        File.write(File.join(lib_dir, 'otel_contended.rb'), <<~RUBY)
+          OTelConcurrentSync.b_loading.push(true)
+          OTelConcurrentSync.a_installing.pop
+          class OTelContendedClass; end
+        RUBY
+        $LOAD_PATH.unshift(lib_dir)
+
+        Object.const_set(:OTelConcurrentInstrumentation, Class.new(OpenTelemetry::Instrumentation::Base) do
+          present { OTelConcurrentSync.armed }
+          install do |_|
+            OTelConcurrentSync.a_installing.push(true)
+            require 'otel_contended'
+          end
+        end)
+
+        if opts[:enabled_names]
+          OTelInitializer.instance_variable_get(:@_otel_trace_point)&.disable
+          OTelInitializer._otel_start_installer(opts[:enabled_names])
+        end
+
+        thread_b = Thread.new { require 'otel_contended' }
+        thread_a = Thread.new do
+          sync.b_loading.pop
+          sync.armed = true
+          eval 'class OTelConcurrentTrigger; end', TOPLEVEL_BINDING, __FILE__, __LINE__
+        end
+        result[:completed] = [thread_a, thread_b].all? { |thread| thread.join(5) }
+        result[:installed] = OTelConcurrentInstrumentation.instance.installed?
+        unless result[:completed]
+          write_pipe.write(Marshal.dump(result))
+          write_pipe.close
+          exit!(0)
+        end
       # Branch 5: Default provider class verification
       else
         tracer_provider = OpenTelemetry.tracer_provider

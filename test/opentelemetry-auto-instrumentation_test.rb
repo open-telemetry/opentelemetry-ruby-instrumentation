@@ -113,6 +113,26 @@ describe 'OpenTelemetry::AutoInstrumentation' do
       _(result[:submitted_incompatible]).must_equal false
       _(result[:installed]).must_equal false
     end
+
+    # Verifies a sweep never waits on another thread's in-flight sweep. The sweeping thread
+    # can be blocked on a require that the other thread holds, so waiting would deadlock.
+    it 'does not deadlock when an install requires a file another thread is loading' do
+      result = run_in_subprocess({}, concurrent_require: true)
+
+      _(result[:error]).must_be_nil
+      _(result[:completed]).must_equal true
+      _(result[:installed]).must_equal true
+    end
+
+    # Verifies the allowlisted path does not wait on the registry lock, which the registry
+    # holds for the duration of an install.
+    it 'does not deadlock with an allowlist when an install requires a file another thread is loading' do
+      result = run_in_subprocess({}, concurrent_require: true, enabled_names: %w[OTelConcurrentInstrumentation])
+
+      _(result[:error]).must_be_nil
+      _(result[:completed]).must_equal true
+      _(result[:installed]).must_equal true
+    end
   end
 
   describe 'metrics and logs sdk' do

@@ -124,14 +124,12 @@ module OTelInitializer
 
   # Returns the instrumentation instances this process should install: those named by
   # OTEL_RUBY_ENABLED_INSTRUMENTATIONS, or every registered instrumentation when no
-  # allowlist is set.
+  # allowlist is set. Avoids Registry#lookup, whose lock is held for the length of an install.
   def self._otel_relevant_instrumentations(enabled_names)
-    registry = ::OpenTelemetry::Instrumentation.registry
-    if enabled_names.empty?
-      _otel_registry_instrumentation_classes.map(&:instance)
-    else
-      enabled_names.filter_map { |name| registry.lookup(name) }
-    end
+    instrumentations = _otel_registry_instrumentation_classes.map(&:instance)
+    return instrumentations if enabled_names.empty?
+
+    instrumentations.select { |instrumentation| enabled_names.include?(instrumentation.name) }
   rescue StandardError
     []
   end
@@ -145,13 +143,27 @@ module OTelInitializer
     false
   end
 
+  # Clears the pending sweep request and installs every instrumentation that is ready.
+  # Callers must hold @_otel_sweep_mutex.
+  def self._otel_install_ready(relevant)
+    @_otel_sweep_requested = false
+    ready = relevant.select { |instrumentation| _otel_ready_to_install?(instrumentation) }
+    ::OpenTelemetry::Instrumentation.registry.install(ready.map(&:name)) unless ready.empty?
+  end
+
   # Installs every relevant instrumentation that is installable right now, and returns the
-  # relevant instrumentations.
+  # relevant instrumentations. A thread that finds a sweep in progress does not wait for
+  # it, since that sweep may be blocked on a require this thread holds. It flags a request
+  # instead, and the sweeping thread repeats until no requests remain.
   def self._otel_sweep(enabled_names)
     relevant = _otel_relevant_instrumentations(enabled_names)
-    @_otel_sweep_mutex.synchronize do
-      ready = relevant.select { |instrumentation| _otel_ready_to_install?(instrumentation) }
-      ::OpenTelemetry::Instrumentation.registry.install(ready.map(&:name)) unless ready.empty?
+    @_otel_sweep_requested = true
+    while @_otel_sweep_requested && @_otel_sweep_mutex.try_lock
+      begin
+        _otel_install_ready(relevant) while @_otel_sweep_requested
+      ensure
+        @_otel_sweep_mutex.unlock
+      end
     end
     relevant
   rescue StandardError => e
