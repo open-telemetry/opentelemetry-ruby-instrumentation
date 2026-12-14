@@ -37,7 +37,7 @@ RUN rm -rf ruby/
 RUN ruby -rbundler -e 'print Bundler::LockfileParser.new(File.read("Gemfile.lock")).specs.find { |s| s.name == "google-protobuf" }.version' > /ruby/google-protobuf-version
 
 # Install the same google-protobuf version for musl based application containers (e.g. Alpine)
-FROM ruby:3.3-alpine@sha256:218e5df19efda62fdee39a6f9b016d277a5f0c6e3e89345047ac83c88b97b203 AS build-musl
+FROM ruby:3.3-alpine@sha256:0de7723f84a4dbb502c197e3aa48da12f26b5e292e1fe39be84f83d37c9506d8 AS build-musl
 
 # build-base is only used on architectures without a precompiled musl gem (s390x, ppc64le)
 RUN apk add --no-cache build-base
