@@ -1,5 +1,9 @@
 # Release History: opentelemetry-auto-instrumentation
 
+## v1.0.0 / 2026-12-22
+
+- feat!: replace Bundler patching with a TracePoint-driven installer (#39)
+
 ## Unreleased
 
 - feat: install instrumentation lazily via a `TracePoint(:end)` as libraries load, replacing the `Bundler::Runtime#require` patch. Libraries loaded after startup are now instrumented and Bundler is no longer required. Removes the `OTEL_RUBY_REQUIRE_BUNDLER` environment variable.
