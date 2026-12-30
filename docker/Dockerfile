@@ -12,7 +12,7 @@
 # - google-protobuf has a native extension that is linked against the C library. The glibc build goes in
 #   `/autoinstrumentation/gems` and the musl (Alpine) build goes in `/autoinstrumentation/musl/gems`.
 #   autoinstrumentation.rb loads the one that matches the application's C library.
-FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c AS build
+FROM ruby:3.3-slim@sha256:235852a5d3529a82660db16a96a8fb0360674bda461c2a031ade70a390da2039 AS build
 
 # Install packages
 RUN apt-get update && \
@@ -37,7 +37,7 @@ RUN rm -rf ruby/
 RUN ruby -rbundler -e 'print Bundler::LockfileParser.new(File.read("Gemfile.lock")).specs.find { |s| s.name == "google-protobuf" }.version' > /ruby/google-protobuf-version
 
 # Install the same google-protobuf version for musl based application containers (e.g. Alpine)
-FROM ruby:3.3-alpine@sha256:0de7723f84a4dbb502c197e3aa48da12f26b5e292e1fe39be84f83d37c9506d8 AS build-musl
+FROM ruby:3.3-alpine@sha256:6a1f01fd95af6c4664654f3db2f152e21ee9ee4af4428221f7548bbffc88ab77 AS build-musl
 
 # build-base is only used on architectures without a precompiled musl gem (s390x, ppc64le)
 RUN apk add --no-cache build-base
@@ -48,7 +48,7 @@ RUN gem install google-protobuf -v "$(cat /tmp/google-protobuf-version)" \
       --install-dir /ruby/musl --ignore-dependencies --no-document && \
     rm -rf /ruby/musl/cache
 
-FROM busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+FROM busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
 
 # copy all gems from global install to autoinstrumentation
 COPY --from=build /ruby/instrumentation/ /autoinstrumentation
